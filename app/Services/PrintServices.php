@@ -108,10 +108,17 @@ class PrintServices
     return $breakdown;
   }
 
-  // Lebar (px) logo header branch di struk -- SATU sumber untuk PrintPayment(), PrintTopup(), dan
-  // PrintTest() (tes print thermal), supaya ukuran logo di tes print SELALU sama dengan yang
-  // dipakai di print payment (tujuan tes: mengetahui ukuran logo sebenarnya di struk).
-  public const LOGO_PRINT_WIDTH = 180;
+  // Logo header branch di struk dicetak mengikuti lebar file aslinya (2026-12-03, dulu dipaksa 180px). Batas atas ini
+  // hanya mencegah file besar terpotong: 384 titik masih muat di kertas 58mm maupun 80mm.
+  public const LOGO_MAX_WIDTH = 384;
+
+  // logoPrintWidth: lebar cetak logo -- lebar asli file, diperkecil kalau melebihi LOGO_MAX_WIDTH. File yang tidak terbaca
+  // mengembalikan batas atas; resizeGambar() yang melaporkan kegagalannya.
+  public static function logoPrintWidth(string $source): int
+  {
+    $info = @getimagesize($source);
+    return $info ? min((int) $info[0], self::LOGO_MAX_WIDTH) : self::LOGO_MAX_WIDTH;
+  }
 
   // resizeGambar: return TRUE kalau berhasil (2026-11-26) -- sebelumnya return null saat
   // berhasil dan string error saat gagal, dan semua pemanggil mengabaikan return-nya, jadi
@@ -1210,7 +1217,7 @@ class PrintServices
         $logoSrc = public_path(ltrim($branch->logo_header_src, '/'));
         // cek hasil resize (=== true) -- kalau gagal, JANGAN muat logo_resize.png sisa lama
         // (logo basi tercetak), cukup lewati logo.
-        if (file_exists($logoSrc) && self::resizeGambar($logoSrc, self::LOGO_PRINT_WIDTH, public_path('logo_resize.png')) === true) {
+        if (file_exists($logoSrc) && self::resizeGambar($logoSrc, self::logoPrintWidth($logoSrc), public_path('logo_resize.png')) === true) {
           $imageLogo = EscposImage::load(public_path("logo_resize.png"), false);
           $print->bitImage($imageLogo);
           $print->text("\n");
@@ -1495,7 +1502,7 @@ class PrintServices
         $logoSrc = public_path(ltrim($branch->logo_header_src, '/'));
         // cek hasil resize (=== true) -- kalau gagal, JANGAN muat logo_resize.png sisa lama
         // (logo basi tercetak), cukup lewati logo.
-        if (file_exists($logoSrc) && self::resizeGambar($logoSrc, self::LOGO_PRINT_WIDTH, public_path('logo_resize.png')) === true) {
+        if (file_exists($logoSrc) && self::resizeGambar($logoSrc, self::logoPrintWidth($logoSrc), public_path('logo_resize.png')) === true) {
           $imageLogo = EscposImage::load(public_path("logo_resize.png"), false);
           $print->bitImage($imageLogo);
           $print->text("\n");
@@ -3107,7 +3114,7 @@ class PrintServices
   }
 
   // printBranchLogoForTest (2026-11-26) -- cetak logo header branch (mr_branch.logo_header_src)
-  // untuk tes print thermal, dengan lebar self::LOGO_PRINT_WIDTH (sama dengan PrintPayment()).
+  // untuk tes print thermal, dengan lebar logoPrintWidth() (sama dengan PrintPayment()).
   // Resize ke file SEMENTARA unik (bukan public/logo_resize.png yang dipakai bill), dihapus lagi
   // setelah dipakai -- tes tidak menimpa file bill dan tidak mungkin mencetak logo basi.
   // Return string keterangan yang dicetak di struk tes: "<lebar>px (asli <W>x<H>)" kalau logo
@@ -3130,13 +3137,14 @@ class PrintServices
     $tmpBase = tempnam(sys_get_temp_dir(), 'logo_test_');
     $tmpPng = $tmpBase . '.png';
     try {
-      $result = self::resizeGambar($logoSrc, self::LOGO_PRINT_WIDTH, $tmpPng);
+      $printWidth = self::logoPrintWidth($logoSrc);
+      $result = self::resizeGambar($logoSrc, $printWidth, $tmpPng);
       if ($result !== true) {
         return (string) $result;
       }
       $print->bitImage(EscposImage::load($tmpPng, false));
       $print->text("\n");
-      return self::LOGO_PRINT_WIDTH . 'px (asli ' . $original . ')';
+      return $printWidth . 'px (asli ' . $original . ')';
     } finally {
       @unlink($tmpBase);
       @unlink($tmpPng);
@@ -3159,7 +3167,7 @@ class PrintServices
 
         $print->setJustification(Printer::JUSTIFY_CENTER);
         // Logo header branch (2026-11-26) -- dicetak PALING ATAS, lebar SAMA dengan print payment
-        // (LOGO_PRINT_WIDTH), supaya tes ini menunjukkan ukuran logo sebenarnya di struk. Cuma
+        // (logoPrintWidth()), supaya tes ini menunjukkan ukuran logo sebenarnya di struk. Cuma
         // station thermal (printer_type == 1, dicek lewat id/kode tipe, bukan nama) yang masuk ke
         // blok ini; label (type 2) tidak. Hasilnya (ukuran/alasan tidak tercetak) dicetak di bawah.
         $logoInfo = self::printBranchLogoForTest($print);
