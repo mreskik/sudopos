@@ -1291,7 +1291,7 @@ class PrintServices
         // net-of-discount sejak restrukturisasi kolom), soalnya diskonnya sendiri udah dicetak
         // kePisah di baris "% Promo" di bawah tiap item -- kalau pakai ->total di sini, diskon
         // jadi keitung dobel secara visual.
-        $displayItemPrice = $itemmenu->qty * $itemmenu->net_price * (1 + $itemmenu->tax_rate / 100);
+        $displayItemPrice = $itemmenu->qty * $itemmenu->net_price; //* (1 + $itemmenu->tax_rate / 100);
         $displaySubtotal += $displayItemPrice;
         $print->text(self::threeline($itemmenu->qty, $itemmenu->menu_name, number_format($displayItemPrice, 0, ',', '.'), $charPerLine));
         $totalItemDiscount = $itemmenu->qty * $itemmenu->discount_amount; // discount_amount per satuan
@@ -1309,7 +1309,7 @@ class PrintServices
 
         foreach ($listpackagedetail as $itempackage) {
           if (count($listpackagedetail) > 0) {
-            $displayPackagePrice = $itemmenu->qty * $itempackage->qty * $itempackage->net_price * (1 + $itempackage->tax_rate / 100);
+            $displayPackagePrice = $itemmenu->qty * $itempackage->qty * $itempackage->net_price; //* (1 + $itempackage->tax_rate / 100);
             $displaySubtotal += $displayPackagePrice;
             // qty yang dicetak = total terjual (qty menu x qty package per porsi), selaras dengan harganya.
             $print->text(self::threeline("", " " . ($itemmenu->qty * $itempackage->qty) . " " . $itempackage->menu_name, number_format($displayPackagePrice, 0, ',', '.'), $charPerLine));
