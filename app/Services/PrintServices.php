@@ -1264,22 +1264,22 @@ class PrintServices
       $print->setJustification(Printer::JUSTIFY_LEFT);
       $print->text(self::separator("-", $charPerLine));
 
-      $print->text("No          : " . $data_order->order_number . "\n");
-      $print->text("Sales No    : " . $data_order->payment_number . "\n");
+      $print->text("No       : " . $data_order->order_number . "\n");
+      $print->text("Sales No : " . $data_order->payment_number . "\n");
       // $print->text("Date        : " . $data_order->order_date . "\n");
-      $print->text("Date        : " . $data_order->order_in . "\n");
-      $print->text("Customer    : " . $info . "\n");
+      $print->text("Date     : " . $data_order->order_in . "\n");
+      $print->text("Customer : " . $info . "\n");
       // $print->text("Table       : " . $table_section_name . "\n");
       // $print->text("Purpose     : " . $visitpurpose_name . "\n");
-      $print->text("Pax         : " . $pax . "\n");
-      $print->text("Cashier     : " . $cashier . "\n");
-      $print->text("Source      : " . strtoupper($data_order->order_source) . "\n");
-      $print->text("Status      : ");
+      $print->text("Pax      : " . $pax . "\n");
+      $print->text("Cashier  : " . $cashier . "\n");
+      $print->text("Source   : " . strtoupper($data_order->order_source) . "\n");
+      $print->text("Status   : ");
       $print->setEmphasis(true);
       $print->text(strtoupper($data_order->status) . "\n");
       $print->setEmphasis(false);
       if ($data_order->status === "paid") {
-        $print->text("Queue       : " . $data_order->order_queue . "\n");
+        $print->text("Queue    : " . $data_order->order_queue . "\n");
       }
 
       $print->text(self::separator("-", $charPerLine));
@@ -1654,16 +1654,16 @@ class PrintServices
 
       // $print->text("Sales No    : ".$salesNo."\n");
       // $print->text("Date        : " . $data_order->order_date . "\n");
-      $print->text("No          : " . $order_number . "\n");
-      $print->text("Time In     : " . $order_in . "\n");
-      $print->text("Customer    : " . $info . "\n");
-      $print->text("Table       : " . $table_section->name . "\n");
-      $print->text("Purpose     : " . $visitpurpose_name . "\n");
-      $print->text("Pax         : " . $pax . "\n");
-      $print->text("Cashier     : " . $cashier . "\n");
-      $print->text("Source      : " . strtoupper($data_order->order_source) . "\n");
+      $print->text("No       : " . $order_number . "\n");
+      $print->text("Time In  : " . $order_in . "\n");
+      $print->text("Customer : " . $info . "\n");
+      $print->text("Table    : " . $table_section->name . "\n");
+      $print->text("Purpose  : " . $visitpurpose_name . "\n");
+      $print->text("Pax      : " . $pax . "\n");
+      $print->text("Cashier  : " . $cashier . "\n");
+      $print->text("Source   : " . strtoupper($data_order->order_source) . "\n");
 
-      $print->text("Status      : ");
+      $print->text("Status   : ");
       $print->setEmphasis(true);
       if ($data_order->status == 'pending') {
         $print->text("NOT PAID" . "\n");
