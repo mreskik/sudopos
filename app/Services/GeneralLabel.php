@@ -69,9 +69,11 @@ class GeneralLabel
       //   return print "printer name belum di setting!";
       // }
 
+      // SIZE dan GAP SENGAJA tidak dikirim (2026-12-09): ukuran stiker dan gap mengikuti setelan printer sendiri
+      // (hasil kalibrasi/utilitas printer). Dulu dipaksa "SIZE 40 mm,60 mm" + "GAP 2 mm,0 mm" setiap print, sehingga kalau
+      // roll fisiknya bukan 40x60 mm, printer mengumpan satu halaman 60 mm dan muncul stiker kosong. Kalau perlu dikembalikan
+      // (printer yang tidak menyimpan setelan), tambahkan lagi dua baris itu di awal string ini.
       $inisialisasi = "
-      SIZE 40 mm,60 mm\n
-      GAP 2 mm,0 mm\n
       DIRECTION 0\n
       CLS\n
       ";

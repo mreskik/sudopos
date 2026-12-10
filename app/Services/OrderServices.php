@@ -1009,6 +1009,8 @@ class OrderServices
 
         TrOrderModel::where('order_number', $order_number)
           ->update($order_update);
+        // data print yang DITUNDA sampai setelah DB::commit() di bawah (null = tidak ada yang dicetak).
+        $printAfterCommit = null;
         if (count($order_detail) > 0) {
 
           TrOrderDetailModel::insert($order_detail);
@@ -1019,14 +1021,14 @@ class OrderServices
           // save-order kalau table section-nya 'save_order' (default).
           $tablesection_current_order = TableSectionModel::where('id', $current_table_order->table_section_id)->first();
           if ($current_table_order->order_source !== 'kiosk' && $tablesection_current_order && $tablesection_current_order->print_checker_on === 'save_order') {
-            // Non-blocking (2026-11-23) -- lihat catatan lengkap di jalur order baru di atas.
-            PrintServices::dispatchPrintJob($datajson, 'table-checker2', ['order_number' => $current_table_order->order_number, 'table_section_id' => $current_table_order->table_section_id]);
-            PrintServices::dispatchPrintJob($datajson, 'main-checker2', ['order_number' => $current_table_order->order_number, 'table_section_id' => $current_table_order->table_section_id]);
-            PrintServices::dispatchPrintJob($datajson, 'priparation-station', ['order_number' => $current_table_order->order_number, 'table_section_id' => $current_table_order->table_section_id]);
-
-            TrOrderDetailModel::where('order_number', $current_table_order->order_number)->update([
-              "done_print" => true,
-            ]);
+            // Print DITUNDA sampai setelah DB::commit() (2026-12-09): print dikerjakan worker lain
+            // (HTTP self-call, koneksi database sendiri), jadi baris yang baru di-insert di atas tidak
+            // terlihat olehnya selama transaksi ini belum commit -- query done_print = false kosong dan
+            // item tambahan tidak tercetak. Jalur order baru sudah commit dulu baru print.
+            $printAfterCommit = [
+              'order_number' => $current_table_order->order_number,
+              'table_section_id' => $current_table_order->table_section_id,
+            ];
           }
         }
 
@@ -1045,6 +1047,23 @@ class OrderServices
         self::RecalculateOrderTotals($order_number);
 
         DB::commit();
+
+        // Order sudah tersimpan -- kegagalan print tidak boleh membuat SaveOrder() melempar error
+        // (cabang catch di bawah akan memperlakukannya sebagai gagal simpan).
+        if ($printAfterCommit !== null) {
+          try {
+            // Non-blocking (2026-11-23) -- lihat catatan lengkap di jalur order baru di atas.
+            PrintServices::dispatchPrintJob($datajson, 'table-checker2', $printAfterCommit);
+            PrintServices::dispatchPrintJob($datajson, 'main-checker2', $printAfterCommit);
+            PrintServices::dispatchPrintJob($datajson, 'priparation-station', $printAfterCommit);
+
+            TrOrderDetailModel::where('order_number', $printAfterCommit['order_number'])->update([
+              "done_print" => true,
+            ]);
+          } catch (\Throwable $e) {
+            Log::error("print setelah tambah pesanan gagal ({$printAfterCommit['order_number']}): " . $e->getMessage());
+          }
+        }
 
         return $order_number;
       }
