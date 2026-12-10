@@ -193,6 +193,29 @@ class PrintServices
       str_pad($item, $col2Width, ' ', STR_PAD_RIGHT) .
       str_pad($harga, $col3Width, ' ', STR_PAD_LEFT) . "\n";
   }
+  // threelineWrap: sama kolomnya dengan threeline(), tapi teks yang lebih panjang dari kolom nama DILIPAT ke baris berikutnya
+  // (harga tetap di baris pertama). threeline() tidak memotong, jadi nama panjang mendorong harga turun baris.
+  // $indent = jorokan di dalam kolom nama (baris package/promo/catatan), diulang di baris lanjutan.
+  public static function threelineWrap($qty, string $indent, string $item, string $harga, int $width): string
+  {
+    $col1Width = 6;
+    $col3Width = 10;
+    $col2Width = $width - ($col1Width + $col3Width);
+    // ada harga: sisakan 1 spasi sebelum harga. tanpa harga (catatan): boleh pakai kolom harga juga.
+    $room = $harga === '' ? $width - $col1Width : $col2Width - 1;
+    $item = trim(preg_replace('/\s+/', ' ', $item));
+    $parts = explode("\n", wordwrap($item, max(1, $room - strlen($indent)), "\n", true));
+
+    $result = str_pad($qty, $col1Width) . str_pad($indent . $parts[0], $col2Width) .
+      ($harga === '' ? '' : str_pad($harga, $col3Width, ' ', STR_PAD_LEFT));
+    $result = rtrim($result) . "\n";
+    foreach (array_slice($parts, 1) as $part) {
+      $result .= str_repeat(' ', $col1Width) . $indent . $part . "\n";
+    }
+
+    return $result;
+  }
+
   static function kirikakan(string $kiri, string $kanan, int $width)
   {
     $col1Width = 6;
@@ -859,7 +882,7 @@ class PrintServices
               $print->setEmphasis(true);
               $print->setTextSize(1, 1);
               $print->text("  * " . $itempackage->notes . "\n");
-              $print->setTextSize(2, 2);
+              $print->setTextSize(1, 2);
               $print->setEmphasis(false);
             }
           }
@@ -1036,10 +1059,11 @@ class PrintServices
             }
           }
         }
-        if ($item->notes && $item->notes != '') {
+        // pakai catatan item label INI -- $item di sini masih item terakhir dari loop sebelumnya
+        if ($itemmauprint['item_notes'] && $itemmauprint['item_notes'] != '') {
           // font "TSS24.BF2" (2026-11-13) -- font bawaan TSC yang miring, biar notes item beda
           // tampilan dari baris lain (italic), lihat GeneralLabel::setText()/sikat().
-          $ngeprintasek->setText(' *' . $item->notes, "TSS24.BF2");
+          $ngeprintasek->setText(' *' . $itemmauprint['item_notes'], "TSS24.BF2");
         }
         $ngeprintasek->sikat();
         $itungan_item = $itungan_item + 1;
@@ -1293,7 +1317,7 @@ class PrintServices
         // jadi keitung dobel secara visual.
         $displayItemPrice = $itemmenu->qty * $itemmenu->net_price; //* (1 + $itemmenu->tax_rate / 100);
         $displaySubtotal += $displayItemPrice;
-        $print->text(self::threeline($itemmenu->qty, $itemmenu->menu_name, number_format($displayItemPrice, 0, ',', '.'), $charPerLine));
+        $print->text(self::threelineWrap($itemmenu->qty, "", $itemmenu->menu_name, number_format($displayItemPrice, 0, ',', '.'), $charPerLine));
         $totalItemDiscount = $itemmenu->qty * $itemmenu->discount_amount; // discount_amount per satuan
 
         $listpackagedetail = DB::select("
@@ -1312,18 +1336,18 @@ class PrintServices
             $displayPackagePrice = $itemmenu->qty * $itempackage->qty * $itempackage->net_price; //* (1 + $itempackage->tax_rate / 100);
             $displaySubtotal += $displayPackagePrice;
             // qty yang dicetak = total terjual (qty menu x qty package per porsi), selaras dengan harganya.
-            $print->text(self::threeline("", " " . ($itemmenu->qty * $itempackage->qty) . " " . $itempackage->menu_name, number_format($displayPackagePrice, 0, ',', '.'), $charPerLine));
+            $print->text(self::threelineWrap("", " ", ($itemmenu->qty * $itempackage->qty) . " " . $itempackage->menu_name, number_format($displayPackagePrice, 0, ',', '.'), $charPerLine));
             $totalItemDiscount += $itemmenu->qty * $itempackage->qty * $itempackage->discount_amount;
 
             if ($itempackage->notes != null || $itempackage->notes != '') {
-              $print->text(self::threeline("", " *" . $itempackage->notes, '', $charPerLine));
+              $print->text(self::threelineWrap("", " ", "*" . $itempackage->notes, '', $charPerLine));
             }
           }
         }
 
         if ($totalItemDiscount > 0) {
-          $promoNameLabel = $itemmenu->promo_name ? " % " . $itemmenu->promo_name : " % Promo";
-          $print->text(self::threeline("", $promoNameLabel, "-" . number_format($totalItemDiscount, 0, ',', '.'), $charPerLine));
+          $promoNameLabel = $itemmenu->promo_name ? "% " . $itemmenu->promo_name : "% Promo";
+          $print->text(self::threelineWrap("", " ", $promoNameLabel, "-" . number_format($totalItemDiscount, 0, ',', '.'), $charPerLine));
         }
         if ($itemmenu->notes != null || $itemmenu->notes != '') {
           $print->text(self::line('notes :' . $itemmenu->notes, "",  0));
@@ -1690,7 +1714,7 @@ class PrintServices
         // jadi keitung dobel secara visual.
         $displayItemPrice = $itemmenu->qty * $itemmenu->net_price; //* (1 + $itemmenu->tax_rate / 100);
         $displaySubtotal += $displayItemPrice;
-        $print->text(self::threeline($itemmenu->qty, $itemmenu->menu_name, number_format($displayItemPrice, 0, ',', '.'), $charPerLine));
+        $print->text(self::threelineWrap($itemmenu->qty, "", $itemmenu->menu_name, number_format($displayItemPrice, 0, ',', '.'), $charPerLine));
         $totalItemDiscount = $itemmenu->qty * $itemmenu->discount_amount; // discount_amount per satuan
         $listpackagedetail = DB::select("
         SELECT
@@ -1709,18 +1733,18 @@ class PrintServices
             $displayPackagePrice = $itemmenu->qty * $itempackage->qty * $itempackage->net_price; //* (1 + $itempackage->tax_rate / 100);
             $displaySubtotal += $displayPackagePrice;
             // qty yang dicetak = total terjual (qty menu x qty package per porsi), selaras dengan harganya.
-            $print->text(self::threeline("", " " . ($itemmenu->qty * $itempackage->qty) . " " . $itempackage->menu_name, number_format($displayPackagePrice, 0, ',', '.'), $charPerLine));
+            $print->text(self::threelineWrap("", " ", ($itemmenu->qty * $itempackage->qty) . " " . $itempackage->menu_name, number_format($displayPackagePrice, 0, ',', '.'), $charPerLine));
             $totalItemDiscount += $itemmenu->qty * $itempackage->qty * $itempackage->discount_amount;
 
             if ($itempackage->notes != null || $itempackage->notes != '') {
-              $print->text(self::threeline("", " *" . $itempackage->notes, '', $charPerLine));
+              $print->text(self::threelineWrap("", " ", "*" . $itempackage->notes, '', $charPerLine));
             }
           }
         }
 
         if ($totalItemDiscount > 0) {
-          $promoNameLabel = $itemmenu->promo_name ? " % " . $itemmenu->promo_name : " % Promo";
-          $print->text(self::threeline("", $promoNameLabel, "-" . number_format($totalItemDiscount, 0, ',', '.'), $charPerLine));
+          $promoNameLabel = $itemmenu->promo_name ? "% " . $itemmenu->promo_name : "% Promo";
+          $print->text(self::threelineWrap("", " ", $promoNameLabel, "-" . number_format($totalItemDiscount, 0, ',', '.'), $charPerLine));
         }
 
         if ($itemmenu->notes != null || $itemmenu->notes != '') {
@@ -2020,9 +2044,9 @@ class PrintServices
 
 
     $print->feed(1);
-    $print->text("Branch Name      : " . $branch->branch_name . "\n");
-    $print->text("Cashier          : " . $dayin_user_fullname . "\n");
-    $print->text("Print Time       : " . now() . "\n");
+    $print->text("Branch Name : " . $branch->branch_name . "\n");
+    $print->text("Cashier     : " . $dayin_user_fullname . "\n");
+    $print->text("Print Time  : " . now() . "\n");
 
     // $jumlahsparate = count($datareport['dayshift_detail']);
     // if ($jumlahsparate == 0) {
@@ -2036,8 +2060,8 @@ class PrintServices
     // } else {
     $print->feed(1);
 
-    $print->text("Day Start        : " . $datareport['dayshift']->dayin_time . "\n");
-    $print->text("Day End          : " . $datareport['dayshift']->dayout_time . "\n");
+    $print->text("Day Start   : " . $datareport['dayshift']->dayin_time . "\n");
+    $print->text("Day End     : " . $datareport['dayshift']->dayout_time . "\n");
     // }
     // return;
     // if($datareport['dayshift']->dayout_time)
@@ -2070,27 +2094,27 @@ class PrintServices
       // Netsales Per Bill). Total Bills = SUM(total_billing) order paid (AMOUNT); jumlah order paid
       // dicetak di baris "Bill Count"; Average / Bill = Total Bills / Bill Count.
       $recapAmt = fn(string $key) => DayShiftServices::recapAmount($sales_recap, $key);
-      $print->text(self::kirikakan("Total Bills       :", number_format($recapAmt("Total Bills"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Bill Count        :", number_format($recapAmt("Number Of Bills"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Average / Bill    :", number_format($recapAmt("Avg Gross Sales Per Bill"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("On Hold           :", number_format($recapAmt("Hold Sales"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Pending           :", number_format($recapAmt("Pending Sales"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Other Cost        :", number_format($recapAmt("Other Cost"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Total Bills      :", number_format($recapAmt("Total Bills"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Bill Count       :", number_format($recapAmt("Number Of Bills"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Average / Bill   :", number_format($recapAmt("Avg Gross Sales Per Bill"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("On Hold          :", number_format($recapAmt("Hold Sales"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Pending          :", number_format($recapAmt("Pending Sales"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Other Cost       :", number_format($recapAmt("Other Cost"), 0, ',', '.'), $charPerLine));
       $print->text(self::separator("-", $charPerLine));
-      $print->text(self::kirikakan("Sales (Subtotal)  :", number_format($recapAmt("Sales Subtotal"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Discount          :", number_format($recapAmt("Discount Total"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("DPP               :", number_format($datareport['dpp_total'] ?? 0, 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Service Charge    :", number_format($recapAmt("Netsales Service Charge"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Order Fee         :", number_format($recapAmt("Netsales Order Fee"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Delivery Cost     :", number_format($recapAmt("Netsales Delivery Cost"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Rounding          :", number_format($recapAmt("Rounding"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("PB1               :", number_format($recapAmt("Netsales PB1 Total"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("VAT               :", number_format($recapAmt("Netsales VAT Total"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Total Tax         :", number_format($datareport['total_tax_total'] ?? 0, 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Sales (Subtotal) :", number_format($recapAmt("Sales Subtotal"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Discount         :", number_format($recapAmt("Discount Total"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("DPP              :", number_format($datareport['dpp_total'] ?? 0, 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Service Charge   :", number_format($recapAmt("Netsales Service Charge"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Order Fee        :", number_format($recapAmt("Netsales Order Fee"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Delivery Cost    :", number_format($recapAmt("Netsales Delivery Cost"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Rounding         :", number_format($recapAmt("Rounding"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("PB1              :", number_format($recapAmt("Netsales PB1 Total"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("VAT              :", number_format($recapAmt("Netsales VAT Total"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Total Tax        :", number_format($datareport['total_tax_total'] ?? 0, 0, ',', '.'), $charPerLine));
       $print->text(self::separator("-", $charPerLine));
       $print->setEmphasis(true);
-      $print->text(self::kirikakan("Net Sales         :", number_format($recapAmt("Net Sales"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Gross Sales       :", number_format($recapAmt("Gross Sales"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Net Sales        :", number_format($recapAmt("Net Sales"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Gross Sales      :", number_format($recapAmt("Gross Sales"), 0, ',', '.'), $charPerLine));
       $print->setEmphasis(false);
       $print->text(self::separator("-", $charPerLine));
     }
@@ -2195,17 +2219,17 @@ class PrintServices
       $print->setEmphasis(false);
       $print->setJustification(Printer::JUSTIFY_LEFT);
       $print->text("\n");
-      $print->text(self::kirikakan("Starting Cash     :", number_format($startingCash, 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Cash In           :", number_format($cashIn, 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Cash Out          :", number_format($cashOut, 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Starting Cash   :", number_format($startingCash, 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Cash In         :", number_format($cashIn, 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Cash Out        :", number_format($cashOut, 0, ',', '.'), $charPerLine));
       $print->text(self::separator("-", $charPerLine));
-      $print->text(self::kirikakan("Expected Cash     :", number_format($expectedCash, 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Actual Cash       :", number_format($actualCash, 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Expected Cash   :", number_format($expectedCash, 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Actual Cash     :", number_format($actualCash, 0, ',', '.'), $charPerLine));
       $print->setEmphasis(true);
-      $print->text(self::kirikakan("Variance (Diff)   :", number_format($variance, 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Variance (Diff) :", number_format($variance, 0, ',', '.'), $charPerLine));
       $print->setEmphasis(false);
       $print->text(self::separator("-", $charPerLine));
-      $print->text("Closing Note      :\n");
+      $print->text("Closing Note    :\n");
       if ($closingNote !== '') {
         $print->text($closingNote . "\n");
       }
@@ -2266,16 +2290,16 @@ class PrintServices
     $print->setJustification(Printer::JUSTIFY_LEFT);
 
     $print->feed(1);
-    $print->text("Branch Name      : " . $branch->branch_name . "\n");
-    $print->text("Cashier Start    : " . $cashier_start_fullname . "\n");
-    $print->text("Cashier End      : " . $cashier_end_fullname . "\n");
-    $print->text("Cashier Print    : " . $cashier_print_fullname . "\n");
-    $print->text("Print Time       : " . now() . "\n");
+    $print->text("Branch Name   : " . $branch->branch_name . "\n");
+    $print->text("Cashier Start : " . $cashier_start_fullname . "\n");
+    $print->text("Cashier End   : " . $cashier_end_fullname . "\n");
+    $print->text("Cashier Print : " . $cashier_print_fullname . "\n");
+    $print->text("Print Time    : " . now() . "\n");
 
     $print->feed(1);
 
-    $print->text("Day Start        : " . $datareport['dayshift']->dayin_time . "\n");
-    $print->text("Day End          : " . $datareport['dayshift']->dayout_time . "\n");
+    $print->text("Day Start     : " . $datareport['dayshift']->dayin_time . "\n");
+    $print->text("Day End       : " . $datareport['dayshift']->dayout_time . "\n");
 
     $print->text(self::separator("-", $charPerLine));
 
@@ -2297,27 +2321,27 @@ class PrintServices
       // Netsales Per Bill). Total Bills = SUM(total_billing) order paid (AMOUNT); jumlah order paid
       // dicetak di baris "Bill Count"; Average / Bill = Total Bills / Bill Count.
       $recapAmt = fn(string $key) => DayShiftServices::recapAmount($sales_recap, $key);
-      $print->text(self::kirikakan("Total Bills       :", number_format($recapAmt("Total Bills"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Bill Count        :", number_format($recapAmt("Number Of Bills"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Average / Bill    :", number_format($recapAmt("Avg Gross Sales Per Bill"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("On Hold           :", number_format($recapAmt("Hold Sales"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Pending           :", number_format($recapAmt("Pending Sales"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Other Cost        :", number_format($recapAmt("Other Cost"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Total Bills      :", number_format($recapAmt("Total Bills"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Bill Count       :", number_format($recapAmt("Number Of Bills"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Average / Bill   :", number_format($recapAmt("Avg Gross Sales Per Bill"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("On Hold          :", number_format($recapAmt("Hold Sales"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Pending          :", number_format($recapAmt("Pending Sales"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Other Cost       :", number_format($recapAmt("Other Cost"), 0, ',', '.'), $charPerLine));
       $print->text(self::separator("-", $charPerLine));
-      $print->text(self::kirikakan("Sales (Subtotal)  :", number_format($recapAmt("Sales Subtotal"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Discount          :", number_format($recapAmt("Discount Total"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("DPP               :", number_format($datareport['dpp_total'] ?? 0, 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Service Charge    :", number_format($recapAmt("Netsales Service Charge"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Order Fee         :", number_format($recapAmt("Netsales Order Fee"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Delivery Cost     :", number_format($recapAmt("Netsales Delivery Cost"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Rounding          :", number_format($recapAmt("Rounding"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("PB1               :", number_format($recapAmt("Netsales PB1 Total"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("VAT               :", number_format($recapAmt("Netsales VAT Total"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Total Tax         :", number_format($datareport['total_tax_total'] ?? 0, 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Sales (Subtotal) :", number_format($recapAmt("Sales Subtotal"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Discount         :", number_format($recapAmt("Discount Total"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("DPP              :", number_format($datareport['dpp_total'] ?? 0, 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Service Charge   :", number_format($recapAmt("Netsales Service Charge"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Order Fee        :", number_format($recapAmt("Netsales Order Fee"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Delivery Cost    :", number_format($recapAmt("Netsales Delivery Cost"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Rounding         :", number_format($recapAmt("Rounding"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("PB1              :", number_format($recapAmt("Netsales PB1 Total"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("VAT              :", number_format($recapAmt("Netsales VAT Total"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Total Tax        :", number_format($datareport['total_tax_total'] ?? 0, 0, ',', '.'), $charPerLine));
       $print->text(self::separator("-", $charPerLine));
       $print->setEmphasis(true);
-      $print->text(self::kirikakan("Net Sales         :", number_format($recapAmt("Net Sales"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Gross Sales       :", number_format($recapAmt("Gross Sales"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Net Sales        :", number_format($recapAmt("Net Sales"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Gross Sales      :", number_format($recapAmt("Gross Sales"), 0, ',', '.'), $charPerLine));
       $print->setEmphasis(false);
       $print->text(self::separator("-", $charPerLine));
     }
@@ -2408,17 +2432,17 @@ class PrintServices
       $print->setEmphasis(false);
       $print->setJustification(Printer::JUSTIFY_LEFT);
       $print->text("\n");
-      $print->text(self::kirikakan("Starting Cash     :", number_format($startingCash, 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Cash In           :", number_format($cashIn, 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Cash Out          :", number_format($cashOut, 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Starting Cash   :", number_format($startingCash, 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Cash In         :", number_format($cashIn, 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Cash Out        :", number_format($cashOut, 0, ',', '.'), $charPerLine));
       $print->text(self::separator("-", $charPerLine));
-      $print->text(self::kirikakan("Expected Cash     :", number_format($expectedCash, 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Actual Cash       :", number_format($actualCash, 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Expected Cash   :", number_format($expectedCash, 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Actual Cash     :", number_format($actualCash, 0, ',', '.'), $charPerLine));
       $print->setEmphasis(true);
-      $print->text(self::kirikakan("Variance (Diff)   :", number_format($variance, 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Variance (Diff) :", number_format($variance, 0, ',', '.'), $charPerLine));
       $print->setEmphasis(false);
       $print->text(self::separator("-", $charPerLine));
-      $print->text("Closing Note      :\n");
+      $print->text("Closing Note    :\n");
       if ($closingNote !== '') {
         $print->text($closingNote . "\n");
       }
@@ -2492,25 +2516,26 @@ class PrintServices
     }
 
     $print->feed(1);
-    $print->text("Branch Name      : " . $branch->branch_name . "\n");
-    $print->text("Cashier          : " . $user_fullname . "\n");
-    $print->text("Print Time       : " . now() . "\n");
+    $print->text("Branch Name  : " . $branch->branch_name . "\n");
+    $print->text("Cashier      : " . $user_fullname . "\n");
+    $print->text("Print Time   : " . now() . "\n");
 
     $jumlahsparate = count($datareport['dayshift_detail']);
     if ($jumlahsparate == 0) {
-      $print->text("\nShift Number     : " .  1 . "\n");
+      $print->text("\nShift Number : " .  1 . "\n");
     } else {
-      $print->text("\nShift Number     : " .  $jumlahsparate + 1 . "\n");
+      $print->text("\nShift Number : " .  $jumlahsparate + 1 . "\n");
     }
     if ($jumlahsparate >= 1) {
       Log::info($datareport['dayshift_detail']);
-      $print->text("Shift Start      : " . $datareport['dayshift_detail']->last()->shift_time . "\n");
+      $print->text("Shift Start  : " . $datareport['dayshift_detail']->last()->shift_time . "\n");
     } else {
-      $print->text("Shift Start      : " . $datareport['dayshift']->dayin_time . "\n");
+      $print->text("Shift Start  : " . $datareport['dayshift']->dayin_time . "\n");
     }
     // return;
     // if($datareport['dayshift']->dayout_time)
-    $print->text("Shift End        : "  . "\n");
+    // Shift berjalan belum punya jam tutup (kosong). Terisi hanya kalau harinya sudah di-End Day.
+    $print->text("Shift End    : " . ($datareport['dayshift']->dayout_time ?? '') . "\n");
     // } else {
     //   $print->text("\nShift Number     : END DAY\n");
     //   $print->text("Day Start        : " . $datareport['dayshift']->dayin_time . "\n");
@@ -2538,27 +2563,27 @@ class PrintServices
       // Netsales Per Bill). Total Bills = SUM(total_billing) order paid (AMOUNT); jumlah order paid
       // dicetak di baris "Bill Count"; Average / Bill = Total Bills / Bill Count.
       $recapAmt = fn(string $key) => DayShiftServices::recapAmount($sales_recap, $key);
-      $print->text(self::kirikakan("Total Bills       :", number_format($recapAmt("Total Bills"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Bill Count        :", number_format($recapAmt("Number Of Bills"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Average / Bill    :", number_format($recapAmt("Avg Gross Sales Per Bill"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("On Hold           :", number_format($recapAmt("Hold Sales"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Pending           :", number_format($recapAmt("Pending Sales"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Other Cost        :", number_format($recapAmt("Other Cost"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Total Bills      :", number_format($recapAmt("Total Bills"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Bill Count       :", number_format($recapAmt("Number Of Bills"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Average / Bill   :", number_format($recapAmt("Avg Gross Sales Per Bill"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("On Hold          :", number_format($recapAmt("Hold Sales"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Pending          :", number_format($recapAmt("Pending Sales"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Other Cost       :", number_format($recapAmt("Other Cost"), 0, ',', '.'), $charPerLine));
       $print->text(self::separator("-", $charPerLine));
-      $print->text(self::kirikakan("Sales (Subtotal)  :", number_format($recapAmt("Sales Subtotal"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Discount          :", number_format($recapAmt("Discount Total"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("DPP               :", number_format($datareport['dpp_total'] ?? 0, 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Service Charge    :", number_format($recapAmt("Netsales Service Charge"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Order Fee         :", number_format($recapAmt("Netsales Order Fee"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Delivery Cost     :", number_format($recapAmt("Netsales Delivery Cost"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Rounding          :", number_format($recapAmt("Rounding"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("PB1               :", number_format($recapAmt("Netsales PB1 Total"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("VAT               :", number_format($recapAmt("Netsales VAT Total"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Total Tax         :", number_format($datareport['total_tax_total'] ?? 0, 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Sales (Subtotal) :", number_format($recapAmt("Sales Subtotal"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Discount         :", number_format($recapAmt("Discount Total"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("DPP              :", number_format($datareport['dpp_total'] ?? 0, 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Service Charge   :", number_format($recapAmt("Netsales Service Charge"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Order Fee        :", number_format($recapAmt("Netsales Order Fee"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Delivery Cost    :", number_format($recapAmt("Netsales Delivery Cost"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Rounding         :", number_format($recapAmt("Rounding"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("PB1              :", number_format($recapAmt("Netsales PB1 Total"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("VAT              :", number_format($recapAmt("Netsales VAT Total"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Total Tax        :", number_format($datareport['total_tax_total'] ?? 0, 0, ',', '.'), $charPerLine));
       $print->text(self::separator("-", $charPerLine));
       $print->setEmphasis(true);
-      $print->text(self::kirikakan("Net Sales         :", number_format($recapAmt("Net Sales"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Gross Sales       :", number_format($recapAmt("Gross Sales"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Net Sales        :", number_format($recapAmt("Net Sales"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Gross Sales      :", number_format($recapAmt("Gross Sales"), 0, ',', '.'), $charPerLine));
       $print->setEmphasis(false);
       $print->text(self::separator("-", $charPerLine));
     }
@@ -2655,17 +2680,17 @@ class PrintServices
       $print->setEmphasis(false);
       $print->setJustification(Printer::JUSTIFY_LEFT);
       $print->text("\n");
-      $print->text(self::kirikakan("Starting Cash     :", number_format($startingCash, 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Cash In           :", number_format($cashIn, 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Cash Out          :", number_format($cashOut, 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Starting Cash   :", number_format($startingCash, 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Cash In         :", number_format($cashIn, 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Cash Out        :", number_format($cashOut, 0, ',', '.'), $charPerLine));
       $print->text(self::separator("-", $charPerLine));
-      $print->text(self::kirikakan("Expected Cash     :", number_format($expectedCash, 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Actual Cash       :", number_format($actualCash, 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Expected Cash   :", number_format($expectedCash, 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Actual Cash     :", number_format($actualCash, 0, ',', '.'), $charPerLine));
       $print->setEmphasis(true);
-      $print->text(self::kirikakan("Variance (Diff)   :", number_format($variance, 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Variance (Diff) :", number_format($variance, 0, ',', '.'), $charPerLine));
       $print->setEmphasis(false);
       $print->text(self::separator("-", $charPerLine));
-      $print->text("Closing Note      :\n");
+      $print->text("Closing Note    :\n");
       if ($closingNote !== '') {
         $print->text($closingNote . "\n");
       }
@@ -2735,9 +2760,9 @@ class PrintServices
     }
 
     $print->feed(1);
-    $print->text("Branch Name      : " . $branch->branch_name . "\n");
-    $print->text("Cashier          : " . $user_fullname . "\n");
-    $print->text("Print Time       : " . now() . "\n");
+    $print->text("Branch Name  : " . $branch->branch_name . "\n");
+    $print->text("Cashier      : " . $user_fullname . "\n");
+    $print->text("Print Time   : " . now() . "\n");
 
     // $jumlahsparate = count($datareport['dayshift_detail']);
     $nomer = 1;
@@ -2753,7 +2778,7 @@ class PrintServices
     // if ($jumlahsparate == 0) {
     //   $print->text("\nShift Number     : " .   . "\n");
     // } else {
-    $print->text("\nShift Number     : " .  $nomer . "\n");
+    $print->text("\nShift Number : " .  $nomer . "\n");
     // }
     // if ($shiftcurent) {
     //   if(count( $datareport['dayshift_detail']))
@@ -2766,14 +2791,14 @@ class PrintServices
 
     if ($nomer == 1) {
       // Log::info($datareport['dayshift_detail']);
-      $print->text("Shift Start      : " . $datareport['dayshift']->dayin_time . "\n");
+      $print->text("Shift Start  : " . $datareport['dayshift']->dayin_time . "\n");
     } else {
-      $print->text("Shift Start      : " . $datareport['dayshift_detail'][$nomer - 2]->shift_time . "\n");
+      $print->text("Shift Start  : " . $datareport['dayshift_detail'][$nomer - 2]->shift_time . "\n");
     }
 
     // return;
     // if($datareport['dayshift']->dayout_time)
-    $print->text("Shift End        : " . $shiftcurent->shift_time . "\n");
+    $print->text("Shift End    : " . $shiftcurent->shift_time . "\n");
     // } else {
     //   $print->text("\nShift Number     : END DAY\n");
     //   $print->text("Day Start        : " . $datareport['dayshift']->dayin_time . "\n");
@@ -2801,27 +2826,27 @@ class PrintServices
       // Netsales Per Bill). Total Bills = SUM(total_billing) order paid (AMOUNT); jumlah order paid
       // dicetak di baris "Bill Count"; Average / Bill = Total Bills / Bill Count.
       $recapAmt = fn(string $key) => DayShiftServices::recapAmount($sales_recap, $key);
-      $print->text(self::kirikakan("Total Bills       :", number_format($recapAmt("Total Bills"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Bill Count        :", number_format($recapAmt("Number Of Bills"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Average / Bill    :", number_format($recapAmt("Avg Gross Sales Per Bill"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("On Hold           :", number_format($recapAmt("Hold Sales"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Pending           :", number_format($recapAmt("Pending Sales"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Other Cost        :", number_format($recapAmt("Other Cost"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Total Bills      :", number_format($recapAmt("Total Bills"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Bill Count       :", number_format($recapAmt("Number Of Bills"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Average / Bill   :", number_format($recapAmt("Avg Gross Sales Per Bill"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("On Hold          :", number_format($recapAmt("Hold Sales"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Pending          :", number_format($recapAmt("Pending Sales"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Other Cost       :", number_format($recapAmt("Other Cost"), 0, ',', '.'), $charPerLine));
       $print->text(self::separator("-", $charPerLine));
-      $print->text(self::kirikakan("Sales (Subtotal)  :", number_format($recapAmt("Sales Subtotal"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Discount          :", number_format($recapAmt("Discount Total"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("DPP               :", number_format($datareport['dpp_total'] ?? 0, 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Service Charge    :", number_format($recapAmt("Netsales Service Charge"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Order Fee         :", number_format($recapAmt("Netsales Order Fee"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Delivery Cost     :", number_format($recapAmt("Netsales Delivery Cost"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Rounding          :", number_format($recapAmt("Rounding"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("PB1               :", number_format($recapAmt("Netsales PB1 Total"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("VAT               :", number_format($recapAmt("Netsales VAT Total"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Total Tax         :", number_format($datareport['total_tax_total'] ?? 0, 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Sales (Subtotal) :", number_format($recapAmt("Sales Subtotal"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Discount         :", number_format($recapAmt("Discount Total"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("DPP              :", number_format($datareport['dpp_total'] ?? 0, 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Service Charge   :", number_format($recapAmt("Netsales Service Charge"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Order Fee        :", number_format($recapAmt("Netsales Order Fee"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Delivery Cost    :", number_format($recapAmt("Netsales Delivery Cost"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Rounding         :", number_format($recapAmt("Rounding"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("PB1              :", number_format($recapAmt("Netsales PB1 Total"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("VAT              :", number_format($recapAmt("Netsales VAT Total"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Total Tax        :", number_format($datareport['total_tax_total'] ?? 0, 0, ',', '.'), $charPerLine));
       $print->text(self::separator("-", $charPerLine));
       $print->setEmphasis(true);
-      $print->text(self::kirikakan("Net Sales         :", number_format($recapAmt("Net Sales"), 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Gross Sales       :", number_format($recapAmt("Gross Sales"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Net Sales        :", number_format($recapAmt("Net Sales"), 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Gross Sales      :", number_format($recapAmt("Gross Sales"), 0, ',', '.'), $charPerLine));
       $print->setEmphasis(false);
       $print->text(self::separator("-", $charPerLine));
     }
@@ -2914,17 +2939,17 @@ class PrintServices
       $print->setEmphasis(false);
       $print->setJustification(Printer::JUSTIFY_LEFT);
       $print->text("\n");
-      $print->text(self::kirikakan("Starting Cash     :", number_format($startingCash, 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Cash In           :", number_format($cashIn, 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Cash Out          :", number_format($cashOut, 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Starting Cash   :", number_format($startingCash, 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Cash In         :", number_format($cashIn, 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Cash Out        :", number_format($cashOut, 0, ',', '.'), $charPerLine));
       $print->text(self::separator("-", $charPerLine));
-      $print->text(self::kirikakan("Expected Cash     :", number_format($expectedCash, 0, ',', '.'), $charPerLine));
-      $print->text(self::kirikakan("Actual Cash       :", number_format($actualCash, 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Expected Cash   :", number_format($expectedCash, 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Actual Cash     :", number_format($actualCash, 0, ',', '.'), $charPerLine));
       $print->setEmphasis(true);
-      $print->text(self::kirikakan("Variance (Diff)   :", number_format($variance, 0, ',', '.'), $charPerLine));
+      $print->text(self::kirikakan("Variance (Diff) :", number_format($variance, 0, ',', '.'), $charPerLine));
       $print->setEmphasis(false);
       $print->text(self::separator("-", $charPerLine));
-      $print->text("Closing Note      :\n");
+      $print->text("Closing Note    :\n");
       if ($closingNote !== '') {
         $print->text($closingNote . "\n");
       }
